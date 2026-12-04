@@ -127,6 +127,10 @@ public:
   const Config& config() const noexcept { return config_; }
   const DeviceTensor& token_embd() const noexcept { return token_embd_; }
   const DeviceTensor& output() const noexcept { return output_; }
+  /// The output head as the GGUF stores it when that is Q6_K, which the
+  /// executor projects every head row through (output() then holds its Q8_0
+  /// re-encoding for the draft tables); empty otherwise.
+  const DeviceTensor& output_q6k() const noexcept { return output_q6k_; }
   /// The leading output() rows the MTP draft head scores (see
   /// draft_vocab.hpp): a Q4_K copy of a Q8_0 head, else those rows in
   /// place; empty when the draft projects the full vocabulary.
@@ -197,6 +201,7 @@ private:
   Config config_;
   DeviceTensor token_embd_;
   DeviceTensor output_;
+  DeviceTensor output_q6k_;
   std::size_t output_bytes_{0};
   DeviceTensor draft_output_;
   DraftSketch draft_sketch_;

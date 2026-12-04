@@ -772,6 +772,10 @@ private:
              std::string* error_msg) const;
   bool Dense(const DeviceTensor& w, const float* x, float* out,
              std::uint32_t n_tokens, std::string* error_msg) const;
+  /// The output head over Q6_K rows (DeviceModel::output_q6k), eight rows
+  /// per launch: every head row takes this one route at any batch width.
+  bool HeadQ6K(const float* x, float* out, std::uint32_t n_tokens,
+               std::string* error_msg) const;
   /// out = (up . x) * silu(gate . x); s_.shexp_gate is scratch.
   /// With `down` (the projection that consumes the result), a wide batch
   /// leaves only that projection's staged input form (F16 rows in

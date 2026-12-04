@@ -43,6 +43,10 @@ int qfn_mmq_moe_vec(int weight_type, const void* W, const float* X_f32,
 int qfn_mmq_q4_K_dense_vec_preq(const void* W, const void* X_q8, float* out,
                                 int M, int N, int K, hipStream_t stream);
 
+// A Q6_K output head kept in its GGUF format, 1–8 caller-quantized rows.
+int qfn_mmq_q6_K_dense_vec_preq(const void* W, const void* X_q8, float* out,
+                                int M, int N, int K, hipStream_t stream);
+
 // One caller-quantized row of the Q4_K draft head through its two-bit
 // sketch (mul_mat_vec_q4k_sketch_dispatch): rows within `margin` of the
 // largest sketch logit get the exact qfn_mmq_q4_K_dense_vec_preq logit.

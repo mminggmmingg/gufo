@@ -286,11 +286,12 @@ enum class MixerReference { Scalar, Batch };
 
 // With `with_moe`, the fused launch also runs the MoE epilogue that writes
 // block_out (reference: MoeEpilogue, then the mixer reading it).
+// Flash-Next's 2560 x rank 320 by default; Qwen4-35B-A3B's is 2048 x 256.
+template<std::uint32_t kHidden = 2560, std::uint32_t kRank = 320>
 void CheckFusedDecodeMixer(std::uint32_t tokens, bool with_inject,
                            float input_scale = 1.0F,
                            MixerReference reference = MixerReference::Scalar,
                            bool with_moe = false) {
-  constexpr std::uint32_t kRank = 320;
   constexpr std::size_t kDim = std::size_t{kStreams} * kHidden;
   constexpr float kEps = 1e-6F;
   const std::uint32_t parts = q::HcInjectParts(kHidden);
@@ -647,6 +648,12 @@ int main() {
       for (bool with_inject : {false, true})
         for (float scale : {0.0001F, 1.0F, 10000.0F})
           CheckFusedDecodeMixer(n, with_inject, scale, MixerReference::Batch);
+    for (std::uint32_t n = 1; n <= 8; ++n) {
+      CheckFusedDecodeMixer<2048, 256>(n, true);
+      CheckFusedDecodeMixer<2048, 256>(n, n % 2 == 0, 10000.0F,
+                                       MixerReference::Scalar, true);
+      CheckFusedDecodeMixer<2048, 256>(n, true, 0.0001F, MixerReference::Batch);
+    }
     CheckFusedProjection(96);
     CheckFusedProjection(2049);
     for (std::uint32_t n : {7U, 96U, 1619U})

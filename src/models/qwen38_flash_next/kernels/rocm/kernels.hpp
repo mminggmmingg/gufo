@@ -216,8 +216,9 @@ struct HcFusedMix {
 std::size_t HcMixQ8FusedStateBytes();
 /// A decode batch's (1..8 tokens) HcCombineQ8_1, down projection, SiLU
 /// scale, up projection and HcMixEpilogue in one launch, byte for byte their
-/// outputs (the up projection's gate rows are not stored). Only the model's
-/// 4 x 2560 streams and rank 320; false, with nothing launched, otherwise.
+/// outputs (the up projection's gate rows are not stored). Only 4 x 2560
+/// streams with rank 320 (Flash-Next) or 4 x 2048 with rank 256 (Qwen4);
+/// false, with nothing launched, otherwise.
 bool HcMixQ8Fused(void* state, const HcFusedMix& mix, std::uint32_t n_tokens,
                   hipStream_t stream);
 /// HcCombine writing the normalized output as F16, the width the next
@@ -315,14 +316,18 @@ void W8A8GemmWave64(const void* w, const void* x_tiled, float* out,
                     std::size_t batch, std::size_t m, std::size_t k,
                     hipStream_t stream);
 
-/// Q8_0 HC down projection [320,10240], SiLU(x / 4), then F16 output.
-/// Matches the separate operators' rounding. Supports at least 96 tokens.
+/// Q8_0 HC down projection [rank, hc_dim] ([320,10240] Flash-Next,
+/// [256,8192] Qwen4-35B-A3B), SiLU(x / 4), then F16 output. Matches the
+/// separate operators' rounding. Supports at least 96 tokens.
 bool HcDownF16Gemm(const void* w, const void* x_tiled, __half* out,
-                   std::uint32_t n_tokens, hipStream_t stream);
+                   std::uint32_t n_tokens, std::uint32_t rank,
+                   std::uint32_t hc_dim, hipStream_t stream);
 
-/// Stacked Q8_0 QKV projection [13312,2560], head normalization and RoPE.
+/// Stacked Q8_0 QKV projection [(2 heads + 4) x 256, hidden], head
+/// normalization and RoPE: [13312,2560] Flash-Next, [9216,2048] Qwen4.
 /// Writes Q/gates in F32 and K/V caches in F16, preserving separate rounding.
-/// Fixed geometry: 24 query heads, two KV heads, 256 dimensions, 64 rotary.
+/// Fixed geometry: 24 or 16 query heads, two KV heads, 256 dimensions, 64
+/// rotary.
 /// Requires at least 1024 tokens; cache capacity must include position +
 /// tokens.
 /// With yarn enabled, applies YaRN with its constants (see rope_scaling.hpp).
@@ -330,13 +335,14 @@ bool AttentionF16Gemm(const void* weights, const __half* input,
                       const float* q_gamma, const float* k_gamma, float* query,
                       float* gate, __half* keys, __half* values,
                       std::uint32_t n_tokens, const std::uint32_t* position,
-                      float theta, float eps, hipStream_t stream,
+                      float theta, float eps, std::uint32_t heads,
+                      std::uint32_t hidden, hipStream_t stream,
                       const qwen::vision::DeviceRope* rope = nullptr,
                       const YarnRope& yarn = {});
 
-/// Exact Q8_0 HC up projection and F16-input mixer for the Flash Next
-/// 2560-hidden, rank-320 geometry. Returns false below 96 tokens or for other
-/// shapes. low_rank must not overlap mixed_half; side outputs are optional.
+/// Exact Q8_0 HC up projection and F16-input mixer (hidden a multiple of
+/// 64, rank of 32). Returns false below 96 tokens or for other shapes. low_rank
+/// must not overlap mixed_half; side outputs are optional.
 bool HcMixF16Gemm(const void* up, const __half* low_rank, const __half* xn,
                   const float* inject_w, float* mixed, __half* mixed_half,
                   void* mixed_q8, float* inject, std::uint32_t n_tokens,
@@ -369,7 +375,8 @@ struct PassCheckpoints {
 };
 
 /// SSM Q8_0 projection fused with its four-tap convolution. Supports
-/// [m=16384,k=2560,channels=10240] and at least 1024 tokens. qkvz retains
+/// [m=16384,k=2560,channels=10240] (Flash-Next) and [12288,2048,8192]
+/// (Qwen4-35B-A3B), and at least 1024 tokens. qkvz retains
 /// every Z row plus the QKV rows required for tile boundaries and rolling
 /// history; other QKV rows are not written. convolved is [tokens][channels].
 /// history is read only; pass convolved=true to GatedDeltaNet to consume
