@@ -1776,7 +1776,10 @@ void Executor::Prefetch(std::uint32_t n_tokens, const DeviceTensor* a,
   if (hipEventRecord(prefetch_fork_, stream_) != hipSuccess ||
       hipStreamWaitEvent(prefetch_stream_, prefetch_fork_, 0) != hipSuccess)
     return;
-  PrefetchRangesKernelLaunch(ranges, kPrefetchBlocks, prefetch_stream_);
+  const std::uint32_t blocks =
+      config().MatchGeometry() == kQwen4_35B_A3BGeometry ? kQwen4PrefetchBlocks
+                                                         : kPrefetchBlocks;
+  PrefetchRangesKernelLaunch(ranges, blocks, prefetch_stream_);
   prefetch_pending_ = true;
 }
 

@@ -187,6 +187,14 @@ inline constexpr std::size_t kArenaRowBytesBound = std::size_t{1} << 20;
 inline constexpr std::size_t kPrefetchOutputBytes = std::size_t{12} << 20;
 inline constexpr std::size_t kPrefetchMixerBytes = std::size_t{4} << 20;
 inline constexpr std::uint32_t kPrefetchBlocks = 16;
+// Qwen4-35B-A3B, ROCm 10.1: with 32 blocks the prefetch issued before the
+// recurrence or attention ends about when the FFN mixer starts (59 us per
+// prefetch) instead of about 30 us into it (89 us), and the output
+// projections read more of their weights from the cache. UD-Q4_K_XL decode
+// 58.4 -> 59.3 tok/s, MTP +1.0 %, DFlash2 +0.6 %; Q8_0 decode +1.3 %,
+// DFlash2 +0.6 %; eight sampled users the same. 24, 40 and 48 blocks
+// measured within 0.2 % of 32, 64 slower. Flash-Next keeps kPrefetchBlocks.
+inline constexpr std::uint32_t kQwen4PrefetchBlocks = 32;
 /// Head of the next projection that a fused decode mixer's idle blocks load
 /// into the cache once its down tiles are done (HcFusedMix::next).
 /// 512 KiB and 2 MiB measured the same, 3 MiB slower.
